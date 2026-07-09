@@ -1,37 +1,74 @@
-const prestamoModel=require('../models/prestamo.model');
-const usuarioModel=require('../models/usuarios.models');
-const libroModel=require('../models/libro.model');
-exports.getAll=async()=>{
-    return await prestamoModel.getAll(); 
-}
-exports.getById=async(id)=>{
-    return await prestamoModel.getById(id); 
-}
-exports.create=async(prestamo)=>{
-    const usuario=await usuarioModel.getById(prestamo.usuario_id);
-    if(!usuario){
-        throw new Error("El usuario no existe");
-    }
-    const libro =await libroModel.getById(prestamo.libro_id);
-    if(!libro){
-          throw new Error("El libro no existe");
-      
-    }
-    if(await prestamoModel.libroPrestado(prestamo.libro_id)){
-         throw new Error("El libro está prestado");
+const { Prestamo, Usuario, Libro } = require('../models');
+const { col } = require('sequelize');
 
-    }
-    return await prestamoModel.create(prestamo); 
-}
+exports.getAll = async () => {
+    return await Prestamo.findAll({
+        attributes: [
+            'id',
+            'fecha_prestamo',
+            'fecha_devolucion',
+            [col('Usuario.nombre'), 'usuario'],
+            [col('Libro.titulo'), 'libro']
+        ],
+        include: [
+            { model: Usuario, attributes: [] },
+            { model: Libro, attributes: [] }
+        ],
+        raw: true
+    });
+};
 
-exports.devolucion= async(id)=>{
-    const prestamo=await prestamoModel.getById(id);
-    if(!prestamo){
-        throw new Error("El préstamo no existe");   
-    }
-    if(prestamo.fecha_devolucion){
-        throw new Error("El préstamo ya fue devuelto");        
-    }
-    return await prestamoModel.devolver(id);
+exports.getById = async (id) => {
+    return await Prestamo.findByPk(id, {
+        attributes: [
+            'id',
+            'fecha_prestamo',
+            'fecha_devolucion',
+            [col('Usuario.nombre'), 'usuario'],
+            [col('Libro.titulo'), 'libro']
+        ],
+        include: [
+            { model: Usuario, attributes: [] },
+            { model: Libro, attributes: [] }
+        ],
+        raw: true
+    });
+};
 
-}
+exports.create = async (prestamo) => {
+    const usuario = await Usuario.findByPk(prestamo.usuario_id);
+    if (!usuario) {
+        throw new Error('El usuario no existe');
+    }
+    const libro = await Libro.findByPk(prestamo.libro_id);
+    if (!libro) {
+        throw new Error('El libro no existe');
+    }
+    const prestamoActivo = await Prestamo.findOne({
+        where: {
+            libro_id: prestamo.libro_id,
+            fecha_devolucion: null
+        }
+    });
+    if (prestamoActivo) {
+        throw new Error('El libro está prestado');
+    }
+    return await Prestamo.create({
+        usuario_id: prestamo.usuario_id,
+        libro_id: prestamo.libro_id,
+        fecha_prestamo: new Date()
+    });
+};
+
+exports.devolucion = async (id) => {
+    const prestamo = await Prestamo.findByPk(id);
+    if (!prestamo) {
+        throw new Error('El préstamo no existe');
+    }
+    if (prestamo.fecha_devolucion) {
+        throw new Error('El préstamo ya fue devuelto');
+    }
+    return await prestamo.update({
+        fecha_devolucion: new Date()
+    });
+};
